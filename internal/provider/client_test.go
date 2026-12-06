@@ -143,3 +143,31 @@ func TestClientRejectsTruncatedCompletion(t *testing.T) {
 		t.Fatalf("Complete returned %q, err=%v", data, err)
 	}
 }
+
+func TestRateLimitHonorsRetryAfterAndMeasuresUsage(t *testing.T) {
+	calls := 0
+	c := testClient(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			res := providerResponse(429, "busy")
+			res.Header = http.Header{"Retry-After": {"0"}}
+			return res, nil
+		}
+		return providerResponse(200, `{"usage":{"prompt_tokens":12,"completion_tokens":4},"choices":[{"message":{"content":"{}"}}]}`), nil
+	})
+	ctx, usage := Measure(t.Context())
+	_, err := c.Complete(ctx, prompt)
+	if err != nil || calls != 2 || *usage != (Usage{12, 4}) {
+		t.Fatalf("calls=%d usage=%v err=%v", calls, usage, err)
+	}
+	c = testClient(t, func(r *http.Request) (*http.Response, error) {
+		res := providerResponse(429, "busy")
+		res.Header = http.Header{"Retry-After": {"120"}}
+		return res, nil
+	})
+	_, err = c.Complete(ctx, prompt)
+	var limited *RateLimitError
+	if !errors.As(err, &limited) || limited.After != 2*time.Minute {
+		t.Fatal(err)
+	}
+}

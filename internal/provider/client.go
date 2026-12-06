@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -61,18 +62,24 @@ func (c *Client) Complete(ctx context.Context, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := 0; ; attempt++ {
 		result, retry, err := c.call(ctx, body)
-		if !retry || attempt == 1 || ctx.Err() != nil {
+		var limit *RateLimitError
+		wait := 750 * time.Millisecond
+		maxRetries := 1
+		if errors.As(err, &limit) {
+			wait = limit.After
+			maxRetries = 2
+		}
+		if !retry || attempt >= maxRetries || wait > time.Minute || ctx.Err() != nil {
 			return result, err
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(750 * time.Millisecond):
+		case <-time.After(wait):
 		}
 	}
-	panic("unreachable")
 }
 
 func (c *Client) call(ctx context.Context, body []byte) ([]byte, bool, error) {
@@ -89,6 +96,9 @@ func (c *Client) call(ctx context.Context, body []byte) ([]byte, bool, error) {
 		return nil, errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF), err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests {
+		return nil, true, &RateLimitError{retryAfter(res.Header.Get("Retry-After"), time.Now())}
+	}
 	if res.StatusCode != 200 {
 		return nil, res.StatusCode == 502 || res.StatusCode == 503 || res.StatusCode == 504, fmt.Errorf("model endpoint returned HTTP %d", res.StatusCode)
 	}
@@ -101,6 +111,7 @@ func (c *Client) call(ctx context.Context, body []byte) ([]byte, bool, error) {
 		return nil, false, errors.New("model reply exceeds 2 MiB")
 	}
 	var response struct {
+		Usage   *Usage `json:"usage"`
 		Choices []struct {
 			Message      message
 			FinishReason string `json:"finish_reason"`
@@ -108,6 +119,10 @@ func (c *Client) call(ctx context.Context, body []byte) ([]byte, bool, error) {
 	}
 	if err = json.Unmarshal(raw, &response); err != nil {
 		return nil, false, err
+	}
+	if u, ok := ctx.Value(usageKey{}).(*Usage); ok && response.Usage != nil {
+		u.Prompt += response.Usage.Prompt
+		u.Completion += response.Usage.Completion
 	}
 	if len(response.Choices) == 0 {
 		return nil, false, errors.New("model returned no choices")
@@ -117,4 +132,32 @@ func (c *Client) call(ctx context.Context, body []byte) ([]byte, bool, error) {
 		return nil, false, errors.New("model output reached the token limit")
 	}
 	return []byte(choice.Message.Content), false, nil
+}
+
+// RateLimitError carries the provider's requested pause to the local HTTP client.
+type RateLimitError struct{ After time.Duration }
+
+func (e *RateLimitError) Error() string {
+	return "model endpoint rate limit (HTTP 429); retry after " + e.After.String()
+}
+func retryAfter(raw string, now time.Time) time.Duration {
+	if n, e := strconv.ParseUint(raw, 10, 31); e == nil {
+		return time.Duration(n) * time.Second
+	}
+	if d, e := http.ParseTime(raw); e == nil {
+		return max(d.Sub(now), 0)
+	}
+	return 15 * time.Second
+}
+
+type Usage struct {
+	Prompt     int `json:"prompt_tokens"`
+	Completion int `json:"completion_tokens"`
+}
+type usageKey struct{}
+
+// Measure attaches a per-chat accumulator; calls within a chat are sequential.
+func Measure(ctx context.Context) (context.Context, *Usage) {
+	u := new(Usage)
+	return context.WithValue(ctx, usageKey{}, u), u
 }

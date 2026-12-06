@@ -106,7 +106,10 @@ even when the assistant is stopped.
 - The service keeps up to 32 conversations and proposals together in memory,
   with a one-hour lifetime. Chat messages are limited to 8,192 bytes. Two
   chats or trials may run concurrently, and invalid model output gets up to
-  three model attempts per chat.
+  three validation attempts per chat. The provider adapter also retries transient
+  failures and honors `Retry-After` on HTTP 429. Each chat response includes
+  the configured model, prompt version, validation attempt count, and token
+  usage when the provider supplies it.
 
 See the [OpenAPI contract](internal/api/openapi.json), also served as
 `GET /openapi.json`, and the [acceptance commands](examples/README.md).

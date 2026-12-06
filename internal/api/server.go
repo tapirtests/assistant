@@ -215,12 +215,18 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 	body.LoadSwagger = func() ([]byte, error) { return s.store.Swagger(p.Project) }
+	ctx, usage := provider.Measure(ctx)
 	calls := &countCalls{Adapter: s.adapter}
 	result, err := generation.Generate(ctx, calls, p, body.Input)
 	if err != nil {
 		status := 422
 		if errors.Is(err, generation.ErrProvider) {
 			status = 502
+		}
+		var limited *provider.RateLimitError
+		if errors.As(err, &limited) {
+			status = 429
+			w.Header().Set("Retry-After", fmt.Sprint(int64((limited.After+time.Second-1)/time.Second)))
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			status = 504
@@ -250,6 +256,9 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 		ProposalID     string         `json:"proposalId,omitempty"`
 		Diff           string         `json:"diff,omitempty"`
 	}{Result: result, BaseRevision: rev, Generation: map[string]any{"instructionVersion": generation.InstructionVersion, "attempts": calls.count, "temperature": provider.Temperature, "maxTokens": provider.MaxTokens}}
+	if usage.Prompt+usage.Completion > 0 {
+		response.Generation["usage"] = usage
+	}
 	if config, ok := s.adapter.(interface{ Model() string }); ok {
 		response.Generation["model"] = config.Model()
 	}

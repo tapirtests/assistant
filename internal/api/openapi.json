@@ -67,6 +67,24 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Local concurrency limit or an upstream model rate limit. Retry-After is supplied for provider limits.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -457,6 +475,20 @@
               },
               "temperature": {
                 "type": "number"
+              },
+              "usage": {
+                "type": "object",
+                "description": "Provider-reported usage across completed model calls in this turn.",
+                "properties": {
+                  "prompt_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "completion_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
               }
             }
           }
