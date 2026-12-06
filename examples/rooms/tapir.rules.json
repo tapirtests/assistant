@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "rules": [{
+    "id": "ROOMS-1",
+    "description": "Если фильтр query.number непустой и совпадений нет, GET /rooms/ отвечает статусом 200 и пустым JSON-массивом в теле. Для проверки используйте зарезервированное отсутствующее значение query.number 999999.",
+    "requestIds": ["listRooms"],
+    "source": "team"
+  }],
+  "bindings": []
+}

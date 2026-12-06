@@ -1,0 +1,6 @@
+.tapir-assistant-*
+.tapir-assistant.lock
+/bin/
+
+/tapir-assistant
+__pycache__/

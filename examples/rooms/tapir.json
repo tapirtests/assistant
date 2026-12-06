@@ -1,0 +1,46 @@
+{
+  "formatVersion": "1",
+  "name": "Rooms demo",
+  "baseUrl": "{{env.TAPIR_DEMO_BASE_URL}}",
+  "env": [{"name": "TAPIR_DEMO_BASE_URL"}],
+  "requests": {
+    "listRooms": {
+      "description": "Список доступных номеров. Для успешного поиска с фильтром используйте номер 101 из данных стенда. Номер 999999 зарезервирован как отсутствующий. Поведение пустого значения фильтра не специфицировано.",
+      "operation": {"protocol": "http", "method": "GET", "path": "/rooms/"},
+      "inputs": [{"name": "query.number", "description": "Фильтр по номеру комнаты", "schema": {"type": "string"}}],
+      "responses": {
+        "200": {"description": "Список доступных номеров", "schema": {"type": "array", "items": {"type": "object", "required": ["id", "number"], "properties": {"id": {"type": "string"}, "number": {"type": "string"}}}}}
+      },
+      "custom": true
+    },
+    "getRoom": {
+      "description": "Получение номера по ID. На стенде известен ID 101, а ID 999999 зарезервирован как отсутствующий.",
+      "operation": {"protocol": "http", "method": "GET", "path": "/rooms/{id}"},
+      "inputs": [{"name": "path.id", "required": true, "description": "ID номера", "schema": {"type": "string"}}],
+      "responses": {
+        "200": {"description": "Номер найден", "schema": {"type": "object", "required": ["id", "number"], "properties": {"id": {"type": "string"}, "number": {"type": "string"}}}},
+        "404": {"description": "Номер с таким ID отсутствует"}
+      },
+      "custom": true
+    }
+  },
+  "scenarios": {
+    "listAvailableRooms": {
+      "description": "Ручной тест списка доступных номеров с фильтром по известному номеру 101.",
+      "steps": [{
+        "id": "listKnownRoom",
+        "type": "request",
+        "requestId": "listRooms",
+        "inputs": {"query.number": "101"},
+        "expect": [
+          {"path": "$.status", "op": "equals", "value": 200},
+          {"path": "$.body[0].number", "op": "equals", "value": "101"}
+        ]
+      }]
+    }
+  },
+  "root": {
+    "name": "root",
+    "main": {"groups": [{"name": "rooms", "main": {"scenarios": [{"scenarioId": "listAvailableRooms"}]}}]}
+  }
+}

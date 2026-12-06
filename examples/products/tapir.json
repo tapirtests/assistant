@@ -1,0 +1,48 @@
+{
+  "formatVersion": "1",
+  "name": "Products demo",
+  "baseUrl": "{{env.TAPIR_DEMO_BASE_URL}}",
+  "env": [{"name": "TAPIR_DEMO_BASE_URL"}],
+  "requests": {
+    "createProduct": {
+      "description": "Создаёт товар. Для сценария можно использовать имя Desk lamp и исходную цену 1999.",
+      "operation": {"protocol": "http", "method": "POST", "path": "/products", "consumes": "application/json"},
+      "inputs": [
+        {"name": "body.name", "required": true, "schema": {"type": "string"}},
+        {"name": "body.price", "required": true, "schema": {"type": "integer"}}
+      ],
+      "responses": {
+        "201": {"description": "Товар создан", "schema": {"type": "object", "required": ["id", "name", "price"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "price": {"type": "integer"}}}},
+        "400": {"description": "Некорректное имя или цена"}
+      },
+      "custom": true
+    },
+    "getProduct": {
+      "description": "Читает сохранённый товар и цену по ID.",
+      "operation": {"protocol": "http", "method": "GET", "path": "/products/{id}"},
+      "inputs": [{"name": "path.id", "required": true, "schema": {"type": "string"}}],
+      "responses": {
+        "200": {"description": "Товар найден", "schema": {"type": "object", "required": ["id", "name", "price"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "price": {"type": "integer"}}}},
+        "404": {"description": "Товар не найден"}
+      },
+      "custom": true
+    },
+    "updateProductPrice": {
+      "description": "Обновляет цену существующего товара по ID. Отрицательная цена отклоняется со статусом 422.",
+      "operation": {"protocol": "http", "method": "PATCH", "path": "/products/{id}/price", "consumes": "application/json"},
+      "inputs": [
+        {"name": "path.id", "required": true, "schema": {"type": "string"}},
+        {"name": "body.price", "required": true, "schema": {"type": "integer"}}
+      ],
+      "responses": {
+        "204": {"description": "Цена сохранена"},
+        "400": {"description": "Не указана целочисленная цена"},
+        "404": {"description": "Товар не найден"},
+        "422": {"description": "Отрицательная цена отклонена"}
+      },
+      "custom": true
+    }
+  },
+  "scenarios": {},
+  "root": {"name": "root", "main": {"groups": [{"name": "products"}]}}
+}

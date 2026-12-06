@@ -1,0 +1,556 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Tapir Assistant",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/project": {
+      "get": {
+        "operationId": "getProject",
+        "summary": "Read the working project, rules and revision",
+        "responses": {
+          "200": {
+            "description": "Current validated snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "JSON error with an HTTP status code. A 409 requires refreshing the project revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/chat": {
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Generate a proposal, reuse existing tests, or clarify a message",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Chat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation ID continues this turn. A proposal ID identifies a validated change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "JSON error with an HTTP status code. A 409 requires refreshing the project revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/proposals/{id}": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getProposal",
+        "summary": "Read both immutable revisions before acceptance",
+        "responses": {
+          "200": {
+            "description": "Compared projects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Compare"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "JSON error with an HTTP status code. A 409 requires refreshing the project revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "discardProposal",
+        "summary": "Discard the preview",
+        "responses": {
+          "204": {
+            "description": "Proposal discarded"
+          },
+          "default": {
+            "description": "JSON error with an HTTP status code. A 409 requires refreshing the project revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/proposals/{id}/apply": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "applyProposal",
+        "summary": "Accept both files after checking their revision",
+        "responses": {
+          "200": {
+            "description": "Accepted revision. A repeated acceptance returns the same revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revision"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "JSON error with an HTTP status code. A 409 requires refreshing the project revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/proposals/{id}/run": {
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "runPreview",
+        "summary": "Run either revision on the configured API. Optionally select one request or scenario call.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trial"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Core run report, including assertion failures.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "JSON error with an HTTP status code. A 409 requires refreshing the project revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Project": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "project": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "rules": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "revision",
+          "project",
+          "rules"
+        ]
+      },
+      "Revision": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
+      "Chat": {
+        "type": "object",
+        "properties": {
+          "baseRevision": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseRevision",
+          "message"
+        ]
+      },
+      "Evidence": {
+        "type": "object",
+        "properties": {
+          "stepId": {
+            "type": "string"
+          },
+          "expectIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "contract",
+              "rule",
+              "hypothesis"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stepId",
+          "expectIndex",
+          "kind",
+          "description"
+        ]
+      },
+      "Rule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "source",
+          "requestIds"
+        ]
+      },
+      "Case": {
+        "type": "object",
+        "properties": {
+          "case": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "reuse",
+              "clarify",
+              "show",
+              "update"
+            ]
+          },
+          "scenarioId": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "expectations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            }
+          },
+          "rule": {
+            "$ref": "#/components/schemas/Rule"
+          }
+        },
+        "required": [
+          "case",
+          "action"
+        ]
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "suite",
+              "rules"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Case"
+            }
+          },
+          "relatedScenarioIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "baseRevision": {
+            "type": "string"
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "proposalId": {
+            "type": "string"
+          },
+          "diff": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "object",
+            "required": [
+              "instructionVersion",
+              "attempts",
+              "temperature",
+              "maxTokens"
+            ],
+            "properties": {
+              "instructionVersion": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "maxTokens": {
+                "type": "integer"
+              },
+              "temperature": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "group",
+          "cases",
+          "baseRevision",
+          "conversationId",
+          "generation"
+        ]
+      },
+      "Compare": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "base",
+          "candidate"
+        ]
+      },
+      "Trial": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "enum": [
+              "base",
+              "candidate"
+            ]
+          },
+          "scenarioId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "error",
+              "skipped"
+            ]
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "target": {
+            "type": "string"
+          },
+          "root": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "scenario": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "seed": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "summary",
+          "target"
+        ]
+      }
+    }
+  }
+}
