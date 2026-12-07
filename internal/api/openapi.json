@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tapir Assistant",
+    "description": "Use **Try it out** to call the local API. Get the project revision, send a chat message, then use the returned proposal ID to compare snapshots, run a preview, or apply the changes.",
     "version": "0.1.0"
   },
   "paths": {
@@ -43,6 +44,12 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Chat"
+              },
+              "example": {
+                "baseRevision": "paste-revision-from-project",
+                "message": "Проверь получение несуществующего номера по ID.",
+                "requestId": "getRoom",
+                "group": "/root/rooms"
               }
             }
           }
@@ -204,6 +211,9 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Trial"
+              },
+              "example": {
+                "version": "candidate"
               }
             }
           }

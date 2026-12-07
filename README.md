@@ -55,7 +55,15 @@ receives project and chat context with sensitive values masked and environment
 references preserved. Supply the project's runtime environment variables to the
 service for trial runs.
 
-## Review a proposal
+## Use the API in a browser
+
+Open [Swagger UI](http://127.0.0.1:8090/docs/) after starting the assistant.
+Choose **Try it out** and **Execute** to send requests to this instance. Start
+with `GET /v1/project`, copy the revision into `POST /v1/chat`, then use the
+returned proposal ID to inspect, run, or apply the candidate. Swagger UI and
+its assets ship with the binary.
+
+## Review a proposal from the terminal
 
 This shell example uses `curl` and `jq` with the rooms fixture. The suite can
 return a mixture of additions, reuse, and clarification. The

@@ -47,6 +47,7 @@ type server struct {
 func New(store *workspace.Store, a generation.Adapter) http.Handler {
 	s := &server{store: store, adapter: a, sessions: map[string]*session{}, slots: make(chan struct{}, 2)}
 	mux := http.NewServeMux()
+	registerDocs(mux)
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, _ *http.Request) { w.Write(spec) })
 	mux.HandleFunc("GET /v1/project", s.project)
 	mux.HandleFunc("POST /v1/chat", s.chat)
