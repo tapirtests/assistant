@@ -17,6 +17,7 @@ import urllib.request
 EXAMPLES = Path(__file__).resolve().parents[1]
 SUITE = "Напиши тесты для ручки GET /rooms/"
 SINGLE = "Сделай проверку получения несуществующего номера"
+SELECTED_ID = "Проверь получение несуществующего номера по ID."
 PRODUCT = "Проверь цену после отклонённого обновления товара."
 URL_ENV = "TAPIR_DEMO_BASE_URL"
 
@@ -247,6 +248,12 @@ def run_flow(args, name, model_env):
             result, scenario = missing_room(url, revision, group, folder, "по списку", "listRooms")
         elif name == "missing-id":
             result, scenario = missing_room(url, revision, group, folder, "по ID", "getRoom")
+        elif name == "selected-id":
+            result = chat(url, revision, SELECTED_ID, group,
+                          requestId="getRoom")
+            save(folder / "chat.json", result)
+            require(result["requestId"] == "getRoom", "The model changed the selected request")
+            scenario = one(action(result, "add"), "missing ID scenario")["scenarioId"]
         else:
             result = chat(url, revision, PRODUCT, group)
             save(folder / "chat.json", result)
@@ -267,7 +274,7 @@ def run_flow(args, name, model_env):
     require(pair(workspace) == saved, "CLI runs modified the saved project")
     if name in {"suite", "missing-list"}:
         failed_assertion(failure, scenario, "listRooms", "$.body", [{"id": "101", "number": "101"}], [])
-    elif name == "missing-id":
+    elif name in {"missing-id", "selected-id"}:
         failed_assertion(failure, scenario, "getRoom", "$.status", 200, 404)
     else:
         case, read = failed_assertion(failure, scenario, "getProduct", "$.body.price", -1, 1999)
@@ -290,12 +297,20 @@ def main():
     parser.add_argument("--demo-api", required=True, help="path to the demo fixture binary")
     parser.add_argument("--output", required=True, type=Path, help="new directory for projects and JSON reports")
     parser.add_argument("--fake", action="store_true", help="use the deterministic model adapter fixture")
+    flows = ("suite", "missing-list", "missing-id", "products")
+    parser.add_argument("--flow", action="append", choices=(*flows, "selected-id"), help="run a selected flow; can be repeated")
     args = parser.parse_args()
     args.output = args.output.resolve()
     model_env = dict(os.environ)
-    if not args.fake:
+    provider = "openai-compatible" if args.fake else model_env.get("TAPIR_LLM_PROVIDER") or "openai-compatible"
+    if provider == "gigachat":
+        require(model_env.get("TAPIR_LLM_GIGACHAT_KEY_FILE"), "Set TAPIR_LLM_GIGACHAT_KEY_FILE")
+        model_env["TAPIR_LLM_MODEL"] = model_env.get("TAPIR_LLM_MODEL") or "GigaChat-2"
+    elif not args.fake:
+        require(provider == "openai-compatible", f"Unsupported model provider: {provider}")
         require(all(model_env.get(var) for var in ("TAPIR_LLM_BASE_URL", "TAPIR_LLM_MODEL")),
                 "Set TAPIR_LLM_BASE_URL and TAPIR_LLM_MODEL, or use --fake")
+    model_env["TAPIR_LLM_PROVIDER"] = provider
     args.output.mkdir()
     with ExitStack() as servers:
         if args.fake:
@@ -305,7 +320,7 @@ def main():
             model_env["TAPIR_LLM_MODEL"] = "acceptance-fixture"
             model_env.pop("TAPIR_LLM_API_KEY", None)
         metadata = {}
-        for name in ("suite", "missing-list", "missing-id", "products"):
+        for name in dict.fromkeys(args.flow or flows):
             run_flow(args, name, model_env)
             for filename in ("chat.json", "clarification.json", "rejected-chat.json", "repeat.json"):
                 chat_file = args.output / name / filename
@@ -313,6 +328,7 @@ def main():
                     continue
                 actual = json.loads(chat_file.read_bytes()).get("generation", {})
                 require(actual.get("model") == model_env["TAPIR_LLM_MODEL"]
+                        and actual.get("provider") == provider
                         and isinstance(actual.get("instructionVersion"), str)
                         and actual["instructionVersion"]
                         and isinstance(actual.get("temperature"), (int, float))

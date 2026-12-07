@@ -3,7 +3,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 
-from run import PRODUCT, SINGLE, SUITE
+from run import PRODUCT, SELECTED_ID, SINGLE, SUITE
 
 
 def source(step, index, evidence, rule=None):
@@ -61,8 +61,8 @@ def reply(context):
     if message == SINGLE:
         return {"mode": "single", "cases": [{"case": "Номер отсутствует", "action": "clarify",
                                             "question": "Получение по ID или поиск по списку?"}]}
-    if message in {"по списку", "по ID"}:
-        if not any(SINGLE in line for line in context.get("history", [])):
+    if message in {"по списку", "по ID", SELECTED_ID}:
+        if message != SELECTED_ID and not any(SINGLE in line for line in context.get("history", [])):
             raise ValueError("the follow-up has no prior user turn")
         if message == "по списку":
             return {"mode": "single", "requestId": "listRooms", "cases": [missing_list()]}

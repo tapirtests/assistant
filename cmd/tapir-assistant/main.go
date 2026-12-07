@@ -43,7 +43,7 @@ func serve(dir, addr string) error {
 	if err = generation.Validate(initial); err != nil {
 		return err
 	}
-	client, err := provider.New(os.Getenv("TAPIR_LLM_BASE_URL"), os.Getenv("TAPIR_LLM_MODEL"), os.Getenv("TAPIR_LLM_API_KEY"))
+	client, err := modelClient()
 	if err != nil {
 		return err
 	}
@@ -65,4 +65,21 @@ func serve(dir, addr string) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+func modelClient() (*provider.Client, error) {
+	model := os.Getenv("TAPIR_LLM_MODEL")
+	switch os.Getenv("TAPIR_LLM_PROVIDER") {
+	case "", "openai-compatible":
+		return provider.New(os.Getenv("TAPIR_LLM_BASE_URL"), model, os.Getenv("TAPIR_LLM_API_KEY"))
+	case "gigachat":
+		return provider.NewGigaChat(provider.GigaChatConfig{
+			Model:   model,
+			KeyFile: os.Getenv("TAPIR_LLM_GIGACHAT_KEY_FILE"),
+			Scope:   os.Getenv("TAPIR_LLM_GIGACHAT_SCOPE"),
+			CAFile:  os.Getenv("TAPIR_LLM_GIGACHAT_CA_FILE"),
+		})
+	default:
+		return nil, errors.New("TAPIR_LLM_PROVIDER must be openai-compatible or gigachat")
+	}
 }

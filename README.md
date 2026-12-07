@@ -6,7 +6,7 @@ can propose additions, identify existing coverage, or ask for missing details.
 It validates proposed changes with Tapir Core before returning a diff. Applied
 scenarios run through the regular Tapir CLI.
 
-## Build and start
+## Build and choose a model provider
 
 Use Go 1.25 or later on Unix. The service uses Unix file locks and listens on a
 numeric loopback address. Start one instance per project directory. The
@@ -16,16 +16,40 @@ also contain `tapir.rules.json`.
 ```sh
 go build -o ./tapir-assistant ./cmd/tapir-assistant
 
+export TAPIR_LLM_PROVIDER=openai-compatible
 export TAPIR_LLM_BASE_URL='http://127.0.0.1:8000/v1'
 export TAPIR_LLM_MODEL='your-local-model'
 ./tapir-assistant -project /path/to/project -listen 127.0.0.1:8090
 ```
 
-Set `TAPIR_LLM_BASE_URL` to an OpenAI-compatible API base URL. Tapir appends
-`/chat/completions`. The provider must accept JSON-object responses. HTTP works
-for loopback providers and remote providers require HTTPS. If the provider
-needs a credential, load `TAPIR_LLM_API_KEY` from your local secret store into
-the process environment. Declare project credentials as secret environment
+The default provider is `openai-compatible`. Set `TAPIR_LLM_BASE_URL` to an
+OpenAI-compatible API base URL, such as a server hosting Qwen. Tapir appends
+`/chat/completions`. The server must support `response_format: json_object`.
+HTTP works for loopback providers, and remote providers require HTTPS. If the
+server needs a credential, load `TAPIR_LLM_API_KEY` from your local secret store.
+
+For GigaChat, save the **authorization key** from the provider account to a
+private file. Use the same binary with:
+
+```sh
+export TAPIR_LLM_PROVIDER=gigachat
+export TAPIR_LLM_MODEL=GigaChat-2
+export TAPIR_LLM_GIGACHAT_KEY_FILE="$HOME/.config/tapir/gigachat-key"
+export TAPIR_LLM_GIGACHAT_CA_FILE="$HOME/.config/tapir/russian-trusted-root-ca.pem"
+./tapir-assistant -project /path/to/project -listen 127.0.0.1:8090
+```
+
+Point `TAPIR_LLM_GIGACHAT_CA_FILE` at the official PEM certificate from the
+[GigaChat certificate instructions](https://developers.sber.ru/docs/ru/gigachat/certificates).
+Omit the variable if your system already trusts that certificate. Tapir adds
+the supplied certificate to the TLS trust store of the GigaChat client.
+`TAPIR_LLM_GIGACHAT_SCOPE` defaults to `GIGACHAT_API_PERS`. Set it to
+`GIGACHAT_API_B2B` or `GIGACHAT_API_CORP` if your project's access requires it.
+Tapir exchanges the authorization key for a short-lived access token and
+refreshes it automatically. Set `TAPIR_LLM_MODEL` to select a model your GigaChat
+account can access. The default is `GigaChat-2`.
+
+Declare project credentials as secret environment
 variables in `tapir.json` and reference them with `{{env.NAME}}`. The model
 receives project and chat context with sensitive values masked and environment
 references preserved. Supply the project's runtime environment variables to the

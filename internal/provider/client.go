@@ -1,4 +1,4 @@
-// Package provider calls an OpenAI-compatible chat-completions endpoint.
+// Package provider connects Tapir to model APIs.
 package provider
 
 import (
@@ -21,9 +21,17 @@ const Temperature = 0
 
 func (c *Client) Model() string { return c.model }
 
+func (c *Client) Provider() string {
+	if c.oauth != nil {
+		return "gigachat"
+	}
+	return "openai-compatible"
+}
+
 type Client struct {
 	url, model, key string
 	http            *http.Client
+	oauth           *gigaChatOAuth
 }
 
 func New(base, model, key string) (*Client, error) {
@@ -36,7 +44,7 @@ func New(base, model, key string) (*Client, error) {
 		return nil, errors.New("model endpoint requires HTTPS or loopback HTTP")
 	}
 	u.Path = strings.TrimRight(u.Path, "/") + "/chat/completions"
-	return &Client{u.String(), model, key, &http.Client{Timeout: 150 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Client{url: u.String(), model: model, key: key, http: &http.Client{Timeout: 150 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 type message struct {
@@ -58,7 +66,12 @@ func (c *Client) Complete(ctx context.Context, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(map[string]any{"model": c.model, "temperature": Temperature, "max_tokens": MaxTokens, "response_format": map[string]string{"type": "json_object"}, "messages": []message{{"system", system}, {"user", string(content)}}})
+	var responseFormat any = map[string]string{"type": "json_object"}
+	if c.oauth != nil {
+		responseFormat = gigaChatResponseFormat
+		system += gigaChatOutputInstructions
+	}
+	body, err := json.Marshal(map[string]any{"model": c.model, "temperature": Temperature, "max_tokens": MaxTokens, "response_format": responseFormat, "messages": []message{{"system", system}, {"user", string(content)}}})
 	if err != nil {
 		return nil, err
 	}
@@ -83,15 +96,25 @@ func (c *Client) Complete(ctx context.Context, payload []byte) ([]byte, error) {
 }
 
 func (c *Client) call(ctx context.Context, body []byte) ([]byte, bool, error) {
-	req, err := http.NewRequestWithContext(ctx, "POST", c.url, bytes.NewReader(body))
-	if err != nil {
-		return nil, false, err
+	key := c.key
+	if c.oauth != nil {
+		var err error
+		key, err = c.oauth.token(ctx, "")
+		if err != nil {
+			var limit *RateLimitError
+			return nil, errors.As(err, &limit), err
+		}
 	}
-	req.Header.Set("Content-Type", "application/json")
-	if c.key != "" {
-		req.Header.Set("Authorization", "Bearer "+c.key)
+	res, err := c.postCompletion(ctx, body, key)
+	if err == nil && c.oauth != nil && res.StatusCode == http.StatusUnauthorized {
+		res.Body.Close()
+		key, err = c.oauth.token(ctx, key)
+		if err != nil {
+			var limit *RateLimitError
+			return nil, errors.As(err, &limit), err
+		}
+		res, err = c.postCompletion(ctx, body, key)
 	}
-	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF), err
 	}
@@ -128,10 +151,25 @@ func (c *Client) call(ctx context.Context, body []byte) ([]byte, bool, error) {
 		return nil, false, errors.New("model returned no choices")
 	}
 	choice := response.Choices[0]
-	if choice.FinishReason == "length" {
+	switch choice.FinishReason {
+	case "length":
 		return nil, false, errors.New("model output reached the token limit")
+	case "blacklist", "content_filter":
+		return nil, false, errors.New("model provider filtered the completion")
 	}
 	return []byte(choice.Message.Content), false, nil
+}
+
+func (c *Client) postCompletion(ctx context.Context, body []byte, key string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	return c.http.Do(req)
 }
 
 // RateLimitError carries the provider's requested pause to the local HTTP client.

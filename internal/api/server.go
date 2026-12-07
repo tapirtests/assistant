@@ -262,6 +262,9 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 	if config, ok := s.adapter.(interface{ Model() string }); ok {
 		response.Generation["model"] = config.Model()
 	}
+	if config, ok := s.adapter.(interface{ Provider() string }); ok {
+		response.Generation["provider"] = config.Provider()
+	}
 	if result.Candidate != nil {
 		next.proposal = &preview{p, *result.Candidate, result.Group}
 		response.Diff, err = workspace.Diff(p, *result.Candidate)

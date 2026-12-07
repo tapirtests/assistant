@@ -40,9 +40,11 @@ python3 examples/acceptance/run.py \
   --fake
 ```
 
-For a live model, set `TAPIR_LLM_BASE_URL` and `TAPIR_LLM_MODEL`, set
-`TAPIR_LLM_API_KEY` if required and omit `--fake`. Choose a fresh output directory
-for each invocation. The fixture provider intentionally sends an unknown input
+For a live model, [configure the provider](../README.md#build-and-choose-a-model-provider)
+and omit `--fake`. Choose a fresh output directory for each invocation. To run
+a subset, repeat `--flow` with `suite`, `missing-list`, `missing-id`, or
+`products`. For one live request with an explicitly selected operation, use
+`--flow selected-id`. The fixture provider intentionally sends an unknown input
 on the first suite draft, then repairs it when the assistant returns validation
 feedback.
 

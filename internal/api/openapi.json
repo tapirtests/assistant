@@ -465,6 +465,10 @@
               "model": {
                 "type": "string"
               },
+              "provider": {
+                "type": "string",
+                "enum": ["openai-compatible", "gigachat"]
+              },
               "attempts": {
                 "type": "integer",
                 "minimum": 0,
